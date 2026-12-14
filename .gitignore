@@ -1,0 +1,8 @@
+config.sh
+logs/
+data/
+results/preds/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/

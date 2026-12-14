@@ -1,0 +1,18 @@
+# conda env create -p /cluster/home/mpetro03/sokolovlab/envs/qm9ood -f env/environment.yml
+name: qm9ood
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - rdkit>=2024.03        # must be present BEFORE the first QM9 download (see SETUP.md)
+  - numpy
+  - pandas
+  - pyarrow
+  - scipy
+  - scikit-learn
+  - lightgbm
+  - matplotlib
+  - pytest
+  - pip
+  - pip:
+      # GPU stack: install separately, matching the cluster's CUDA (SETUP.md)
+      - pyscf              # optional label check on 50-100 molecules
