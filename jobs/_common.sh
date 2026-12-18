@@ -2,8 +2,8 @@
 set -euo pipefail
 REPO_DIR=${SLURM_SUBMIT_DIR:-$(pwd)}
 source "$REPO_DIR/config.sh"
-module load "$CONDA_MODULE" 2>/dev/null || true
-eval "$(conda shell.bash hook)"
+source /cluster/home/mpetro03/miniconda3/etc/profile.d/conda.sh
+# (conda.sh above already sets up conda)
 conda activate "$CONDA_ENV"
 cd "$PROJECT_DIR"
 mkdir -p logs
