@@ -12,9 +12,13 @@ Reported on the TEST part:
 * mean sigma vs MAE                         does sigma grow with the shift?
 * coverage of the 90% interval and miscalibration area, both
   (a) raw ensemble sigma and
-  (b) sigma * s, with ONE scale s fitted on the split's in-distribution val
-      set (minimise Gaussian NLL). (b) asks: does a calibration that looks
-      fine in distribution survive the shift?
+  (b) sigma * s_split, one scale fitted on that split's own val set
+  (c) sigma * s_id, the scale fitted on the RANDOM split's val set, applied
+      to every split. (c) is the in-distribution calibration test: does a
+      calibration fitted on ordinary data survive the shift?
+  Note: for the scaffold splits the val set is itself scaffold-shifted
+  (val scaffolds are disjoint from train), so (b) is NOT in-distribution
+  there. For random and size, val is drawn from the training side.
 95% CIs: percentile bootstrap over test molecules.
 """
 import argparse
@@ -63,7 +67,7 @@ def auroc(score, positive):
     return float((r[positive].sum() - n1 * (n1 + 1) / 2) / (n1 * n0))
 
 
-def summarise(t, s_val, n_boot=1000, seed=0):
+def summarise(t, s_val, s_id, n_boot=1000, seed=0):
     y, mu, sg = t["y_true"].to_numpy(), t["mu"].to_numpy(), t["sigma"].to_numpy()
     err = np.abs(y - mu)
 
@@ -78,6 +82,8 @@ def summarise(t, s_val, n_boot=1000, seed=0):
             auroc_worst10=auroc(sg[i], worst),
             cov90_raw=coverage(y[i], mu[i], sg[i], (0.9,))[0.9],
             cov90_cal=coverage(y[i], mu[i], s_val * sg[i], (0.9,))[0.9],
+            cov90_idcal=coverage(y[i], mu[i], s_id * sg[i], (0.9,))[0.9],
+            miscal_idcal=miscalibration_area(y[i], mu[i], s_id * sg[i]),
             miscal_raw=miscalibration_area(y[i], mu[i], sg[i]),
             miscal_cal=miscalibration_area(y[i], mu[i], s_val * sg[i]),
             nll_cal=gaussian_nll(y[i], mu[i], s_val * sg[i]),
@@ -112,19 +118,24 @@ def main():
     if not splits:
         sys.exit(f"no split has >= 2 seeds for {a.model}/{a.target} in {a.preds}")
 
-    recs, curves = [], {}
+    if "random" not in splits:
+        sys.exit("need the random split to fit the in-distribution scale")
+    recs, curves, s_id = [], {}, None
     for split in splits:
         e = load_ensemble(files[split])
         v, t = e[e.part == "val"], e[e.part == "test"]
         s_val = fit_scale(v.y_true.to_numpy(), v.mu.to_numpy(), v.sigma.to_numpy())
-        r = summarise(t, s_val, n_boot=a.n_boot)
+        if split == "random":
+            s_id = s_val
+        r = summarise(t, s_val, s_id, n_boot=a.n_boot)
         r.update(split=split, n_members=len(files[split]), n_test=len(t),
                  val_scale=s_val)
         recs.append(r)
         curves[split] = (t, s_val)
         print(f"{split:18s} K={len(files[split])}  MAE {1e3*r['mae']:.0f} meV  "
               f"rho {r['spearman']:.2f}  cov90 raw {r['cov90_raw']:.2f} "
-              f"cal {r['cov90_cal']:.2f}  (s={s_val:.2f})", flush=True)
+              f"own-val {r['cov90_cal']:.2f} (s={s_val:.2f})  "
+              f"random-val {r['cov90_idcal']:.2f} (s={s_id:.2f})", flush=True)
 
     res = pd.DataFrame(recs)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
@@ -137,16 +148,19 @@ def main():
     lines = [f"## {a.model} deep ensemble, {a.target.upper()} (test sets, 95% bootstrap CI)", "",
              "| Split | K | Ensemble MAE, meV | Member MAE, meV | Mean σ, meV | "
              "Spearman ρ(|err|, σ) | AUROC worst 10% | 90% coverage, raw | "
-             "90% coverage, val-calibrated |",
-             "|---|---:|---|---|---|---|---|---|---|"]
+             "90% coverage, calibrated on random-split val | "
+             "90% coverage, calibrated on own val |",
+             "|---|---:|---|---|---|---|---|---|---|---|"]
     for _, r in res.iterrows():
         lines.append(
             f"| {r.split} | {r.n_members} | {ci(r,'mae',1e3,'{:.0f}')} | "
             f"{ci(r,'member_mae',1e3,'{:.0f}')} | {ci(r,'mean_sigma',1e3,'{:.0f}')} | "
             f"{ci(r,'spearman')} | {ci(r,'auroc_worst10')} | {ci(r,'cov90_raw')} | "
-            f"{ci(r,'cov90_cal')} |")
-    lines += ["", "Val-calibrated: σ multiplied by one factor fitted on the split's "
-              "in-distribution validation set: " +
+            f"{ci(r,'cov90_idcal')} | {ci(r,'cov90_cal')} |")
+    lines += ["", f"Calibrated on random-split val: σ × {s_id:.2f} on every split "
+              "(in-distribution calibration). Own val: one factor fitted on each "
+              "split's val set; for the scaffold splits that val set is itself "
+              "scaffold-shifted, so this is not in-distribution calibration there: " +
               ", ".join(f"{r.split} ×{r.val_scale:.2f}" for _, r in res.iterrows()) + "."]
     Path(f"{a.out}_{a.model}_{a.target}.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
@@ -166,14 +180,14 @@ def main():
         fr = [c["frac"] for c in rc]
         ax[0].plot(fr, [1e3 * c["mae"] for c in rc], color=colors[split], label=split)
         ax[0].plot(fr, [1e3 * c["oracle"] for c in rc], color=colors[split], ls=":", lw=1)
-        cov = coverage(y, mu, s_val * sg, levels)
+        cov = coverage(y, mu, s_id * sg, levels)
         ax[1].plot(levels, [cov[lv] for lv in levels], color=colors[split], label=split)
     ax[0].set(xlabel="Fraction of test molecules kept (most confident first)",
               ylabel="MAE of kept molecules (meV)",
               title="Retention: solid = by σ, dotted = oracle")
     ax[1].plot([0, 1], [0, 1], color="0.5", lw=1, ls="--")
     ax[1].set(xlabel="Expected coverage", ylabel="Observed coverage",
-              title="Calibration after in-distribution val scaling",
+              title="Calibration, σ scaled on random-split val",
               xlim=(0, 1), ylim=(0, 1), aspect="equal")
     ax[0].legend(frameon=False, fontsize=8)
     for x in ax:

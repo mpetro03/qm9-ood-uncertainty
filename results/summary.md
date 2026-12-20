@@ -7,12 +7,16 @@ OOD penalty = MAE(split) − MAE(random), same model.
 |---|---|---:|---|---|
 | random | control: train mean | 12901 | 1077 [1064, 1088] | — |
 | random | gbm-fp+desc | 12901 | 141 [138, 144] | — |
+| random | schnet | 12901 | 54 [53, 55] | — |
 | scaffold_balanced | control: train mean | 12902 | 1078 [1067, 1090] | +2 [-15, +19] |
 | scaffold_balanced | gbm-fp+desc | 12902 | 183 [180, 186] | +43 [+39, +47] |
+| scaffold_balanced | schnet | 12902 | 82 [81, 83] | +29 [+27, +30] |
 | scaffold | control: train mean | 12902 | 1132 [1120, 1146] | +56 [+38, +74] |
 | scaffold | gbm-fp+desc | 12902 | 294 [289, 300] | +154 [+148, +159] |
+| scaffold | schnet | 12902 | 173 [170, 177] | +120 [+116, +124] |
 | size | control: train mean | 13840 | 1600 [1586, 1613] | +523 [+506, +540] |
 | size | gbm-fp+desc | 13840 | 403 [397, 409] | +262 [+256, +269] |
+| size | schnet | 13840 | 59 [58, 60] | +5 [+4, +7] |
 
 ### HOMO
 

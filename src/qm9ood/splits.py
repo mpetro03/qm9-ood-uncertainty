@@ -6,9 +6,11 @@ once and shared by every model (GBM baseline and all ensemble members), so
 model comparisons on a split are paired.
 
 Design choices (also stated in the README):
-* Validation is always drawn from the *training* side of an OOD split. Model
-  selection (early stopping) therefore never sees the shifted distribution,
-  which is the honest setting for "does the model know when it is wrong".
+* Validation: for `random` and `size` it is drawn from the training side,
+  so model selection never sees the shifted distribution. For the scaffold
+  splits, val is made of whole scaffold groups that are not in train (as in
+  DeepChem/Chemprop), so val is itself scaffold-shifted, though less than
+  test in the greedy split. Early stopping there sees unseen scaffolds.
 * Molecules whose SMILES RDKit cannot sanitise are dropped from every split,
   not just the scaffold split, so all splits cover the same molecules.
 """
